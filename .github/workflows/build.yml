@@ -1,5 +1,6 @@
-# Builds the Windows .exe, macOS .dmg and Linux .AppImage/.deb on GitHub's machines.
-# Runs on every push to main (and from the Actions tab). Publishes a Release named after package.json's version.
+# Builds the Windows .exe, macOS .dmg and Linux .AppImage/.deb on GitHub's machines,
+# then publishes them together in one Release named after package.json's version.
+# Runs on every push to main (and from the Actions tab).
 name: Build installers
 on:
   workflow_dispatch:
@@ -16,8 +17,8 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
@@ -34,15 +35,31 @@ jobs:
             dist/*.AppImage
             dist/*.deb
           if-no-files-found: error
+
+  # One job publishes the Release, so the three builds don't race to create it.
+  # Runs even if one platform failed, and publishes whatever was built.
+  release:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Read app version
         id: ver
-        shell: bash
         run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Check something was built
+        run: ls dist | grep -E '\.(exe|dmg|AppImage|deb)$'
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: PDF Read Aloud ${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
+          overwrite_files: true
+          fail_on_unmatched_files: false
           body: |
             Installers for Windows (.exe setup and portable), macOS (.dmg, Intel + Apple Silicon) and Linux (.AppImage and .deb).
             First run: Windows → More info → Run anyway. macOS → right-click the app → Open.
