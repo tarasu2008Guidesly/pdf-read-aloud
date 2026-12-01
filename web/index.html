@@ -137,9 +137,11 @@ async function openDoc(data, name) {
   stop();
   status("Opening " + name + "…");
   try {
-    const doc = await pdfjs.getDocument({ data }).promise;
-    S.doc?.destroy();
-    Object.assign(S, { doc, n: doc.numPages, key: name + ":" + data.byteLength, models: new Map(), views: [] });
+    const size = data.byteLength, task = pdfjs.getDocument({ data });
+    const doc = await task.promise;
+    const oldTask = S.task;
+    Object.assign(S, { doc, task, n: doc.numPages, key: name + ":" + size, models: new Map(), views: [] });
+    try { oldTask?.destroy()?.catch?.(() => {}); } catch {} // free the previous PDF
     $("fname").textContent = name; $("pgTot").textContent = "/ " + S.n;
     $("pgIn").max = $("stPage").max = S.n;
     await layout();
