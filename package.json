@@ -1,70 +1,113 @@
-# Builds the Windows .exe, macOS .dmg and Linux .AppImage/.deb on GitHub's machines,
-# then publishes them together in one Release named after package.json's version.
-# Runs on every push to main (and from the Actions tab).
-name: Build installers
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    tags: ["v*"]
-permissions:
-  contents: write
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm install
-      - run: npm run dist
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installers-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.AppImage
-            dist/*.deb
-          if-no-files-found: error
-
-  # One job publishes the Release, so the three builds don't race to create it.
-  # Runs even if one platform failed, and publishes whatever was built.
-  release:
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Read app version
-        id: ver
-        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Check something was built
-        run: ls dist | grep -E '\.(exe|dmg|AppImage|deb)$'
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          name: PDF Read Aloud ${{ steps.ver.outputs.v }}
-          target_commitish: ${{ github.sha }}
-          overwrite_files: true
-          fail_on_unmatched_files: false
-          body: |
-            Installers for Windows (.exe setup and portable), macOS (.dmg, Intel + Apple Silicon) and Linux (.AppImage and .deb).
-            First run: Windows → More info → Run anyway. macOS → right-click the app → Open.
-          files: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.AppImage
-            dist/*.deb
+{
+  "name": "pdf-read-aloud",
+  "productName": "PDF Read Aloud",
+  "version": "1.0.0",
+  "description": "PDF viewer that reads aloud with your choice of voice, from any page, line, word or selection.",
+  "author": {
+    "name": "Thennarasu Dinamani",
+    "email": "noreply@example.com"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.thennarasu.pdfreadaloud",
+    "productName": "PDF Read Aloud",
+    "artifactName": "PDF-Read-Aloud-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "web/**/*",
+      "build/icon.png"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "role": "Viewer",
+        "mimeType": "application/pdf"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "PDF Read Aloud"
+    },
+    "portable": {
+      "artifactName": "PDF-Read-Aloud-${version}-portable.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office",
+      "maintainer": "Thennarasu Dinamani <noreply@example.com>",
+      "synopsis": "PDF viewer that reads aloud",
+      "desktop": {
+        "entry": {
+          "MimeType": "application/pdf;"
+        }
+      }
+    },
+    "deb": {
+      "depends": [
+        "speech-dispatcher"
+      ]
+    }
+  },
+  "homepage": "https://github.com/tarasu2008Guidesly/pdf-read-aloud"
+}
