@@ -1,9 +1,10 @@
 # Builds the Windows .exe, macOS .dmg and Linux .AppImage/.deb on GitHub's machines.
-# Run it from the Actions tab ("Run workflow"), or push a tag like v1.0.0 to also publish a Release.
+# Runs on every push to main (and from the Actions tab). Publishes a Release named after package.json's version.
 name: Build installers
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
 permissions:
   contents: write
@@ -33,9 +34,18 @@ jobs:
             dist/*.AppImage
             dist/*.deb
           if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Read app version
+        id: ver
+        shell: bash
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: PDF Read Aloud ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Installers for Windows (.exe setup and portable), macOS (.dmg, Intel + Apple Silicon) and Linux (.AppImage and .deb).
+            First run: Windows → More info → Run anyway. macOS → right-click the app → Open.
           files: |
             dist/*.exe
             dist/*.dmg
