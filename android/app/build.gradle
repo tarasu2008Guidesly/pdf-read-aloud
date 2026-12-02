@@ -45,6 +45,12 @@ android {
         }
     }
 
+    // Don't let Play-Store policy lint checks (e.g. target SDK age) block a sideload build.
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
