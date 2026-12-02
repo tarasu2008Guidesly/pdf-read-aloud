@@ -46,7 +46,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu runners already include the Android SDK (ANDROID_HOME); Gradle fetches any missing platform.
+      - name: Check Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" | tail -3
       - name: Restore signing key (optional)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
