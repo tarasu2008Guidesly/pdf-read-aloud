@@ -12,6 +12,7 @@ It runs fully offline on Windows, macOS and Linux, using the voices installed on
 | macOS   | `PDF-Read-Aloud-1.0.0-mac-universal.dmg` | Drag to Applications (Intel and Apple Silicon) |
 | Linux   | `PDF-Read-Aloud-1.0.0-linux-x86_64.AppImage` | `chmod +x` it, then run it |
 | Linux   | `PDF-Read-Aloud-1.0.0-linux-amd64.deb` | `sudo apt install ./PDF-Read-Aloud-…deb` |
+| Android | `PDF-Read-Aloud-1.0.0-android.apk` | Open the .apk on the phone and allow "Install unknown apps" (Android 7+) |
 
 ## Option A: build all three on GitHub (easiest, free)
 
@@ -42,6 +43,22 @@ The installers appear in `dist/`. A Windows PC builds the `.exe`, a Mac builds t
   If macOS says the app is "damaged", run `xattr -cr "/Applications/PDF Read Aloud.app"`.
 - **Linux voices:** the app speaks through speech-dispatcher. If the voice list is empty, run
   `sudo apt install speech-dispatcher espeak-ng`. The `.deb` installs speech-dispatcher for you.
+
+## Android app
+
+The `android/` folder wraps the same reader (`web/`) in a native Android app:
+- Speech uses Android's text-to-speech (Speech Services by Google or Samsung TTS), with word-by-word highlighting on Android 8+.
+- Open PDFs with the **Open PDF** button, or from Files, Gmail or WhatsApp with **Open with / Share → PDF Read Aloud**.
+- Add more voices: Settings → Accessibility (or System → Languages) → Text-to-speech output → Speech Services by Google → Install voice data.
+  Google offers Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu and many more.
+
+**Build it:** GitHub builds the APK with the desktop installers. To build it yourself, install Android Studio, open the `android` folder and choose Build → Build APK, or run `./gradlew assembleRelease` inside `android`.
+
+**Updates install over the old app only if every build uses the same signing key.** Without one, each build gets a new debug key and you must uninstall before installing a new version.
+To fix this, create a key once:
+`keytool -genkeypair -v -keystore release.jks -alias pdfreadaloud -keyalg RSA -keysize 2048 -validity 10000`
+Then add four repository secrets: `ANDROID_KEYSTORE_B64` (the output of `base64 -w0 release.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`pdfreadaloud`) and `ANDROID_KEY_PASSWORD`.
+Keep `release.jks` safe and never commit it.
 
 ## Languages
 

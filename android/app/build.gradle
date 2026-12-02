@@ -1,0 +1,57 @@
+plugins {
+    id "com.android.application"
+}
+
+// One version for every platform: read it from the desktop app's package.json.
+def pkg = new groovy.json.JsonSlurper().parse(file("../../package.json"))
+def ver = pkg.version.toString()
+def (vMaj, vMin, vPat) = ver.tokenize(".").collect { it.replaceAll("[^0-9]", "").toInteger() }
+
+android {
+    namespace "com.thennarasu.pdfreadaloud"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.thennarasu.pdfreadaloud"
+        minSdk 24
+        targetSdk 34
+        versionCode vMaj * 10000 + vMin * 100 + vPat
+        versionName ver
+    }
+
+    // The reader itself is the same web app the desktop builds use (../../web).
+    sourceSets {
+        main { assets.srcDirs = ["../../web"] }
+    }
+
+    signingConfigs {
+        release {
+            // Set these four in GitHub → Settings → Secrets to sign every build with the same key,
+            // so new versions install over old ones. Without them the build is signed with a debug key.
+            def ks = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release.storeFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "androidx.activity:activity:1.9.3"
+}

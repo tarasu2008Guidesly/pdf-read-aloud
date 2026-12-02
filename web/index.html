@@ -119,6 +119,38 @@ const store = { get(k, d) { try { const v = localStorage.getItem("pra:" + k); re
                 set(k, v) { try { localStorage.setItem("pra:" + k, JSON.stringify(v)); } catch {} } };
 const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/* ---------- Android app: speech + file bridge (no effect in browsers or the desktop app) ---------- */
+if (window.AndroidTTS) {
+  const T = window.AndroidTTS, live = new Map(), listeners = [];
+  let seq = 0, cache = [];
+  const load = () => { try { cache = JSON.parse(T.voices()); } catch { cache = []; } };
+  window.__ttsVoices = () => { load(); listeners.forEach(f => { try { f(); } catch {} }); };
+  window.__ttsEvent = (id, type, i) => {
+    const u = live.get(id); if (!u) return;
+    if (type === "word") { u.onboundary?.({ name: "word", charIndex: i }); return; }
+    live.delete(id); (type === "error" ? u.onerror : u.onend)?.({});
+  };
+  window.SpeechSynthesisUtterance = class { constructor(t) { Object.assign(this, { text: t, rate: 1, pitch: 1, volume: 1, voice: null, lang: "" }); } };
+  const ss = {
+    getVoices: () => { if (!cache.length) load(); return cache; },
+    speak(u) { const id = "u" + (++seq); live.set(id, u); T.speak(id, u.text, u.voice?.voiceURI || "", u.lang || u.voice?.lang || "", +u.rate || 1, +u.pitch || 1, u.volume ?? 1); },
+    cancel() { T.stop(); const us = [...live.values()]; live.clear(); us.forEach(u => u.onend?.({})); },
+    pause() { this.cancel(); }, resume() {},
+    addEventListener(t, f) { if (t === "voiceschanged") listeners.push(f); },
+  };
+  try { Object.defineProperty(window, "speechSynthesis", { value: ss, configurable: true }); } catch { window.speechSynthesis = ss; }
+}
+if (window.AndroidApp) {
+  const take = () => { const j = window.AndroidApp.takeFile(); if (!j) return null;
+    const o = JSON.parse(j), bin = atob(o.b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return { bytes: u8, name: o.name }; };
+  window.desktop = {
+    initialFile: async () => take(),
+    onOpenFile: cb => { window.__pendingFile = () => { const f = take(); if (f) cb(f.bytes, f.name); }; },
+  };
+}
+
 let pdfjs;
 try {
   status("Loading PDF engine…");
@@ -240,10 +272,12 @@ const VS = { all: [] };
 const base = l => (l || "").toLowerCase().split(/[-_]/)[0];
 const nameOf = c => LNAME[c] || (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(c); } catch { return c; } })();
 const voicesFor = c => VS.all.filter(v => base(v.lang) === c);
-const OS = /Windows/.test(navigator.userAgent) ? "win" : /Mac/.test(navigator.userAgent) ? "mac" : "linux";
+const OS = /Android/.test(navigator.userAgent) ? "android" : /Windows/.test(navigator.userAgent) ? "win" : /Mac|iPhone|iPad/.test(navigator.userAgent) ? "mac" : "linux";
+const DEV = OS === "android" ? "this phone" : "this computer";
 const HOWTO = { win: "Windows: Settings → Time & language → Speech → Add voices. Then restart the app.",
   mac: "Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices.",
-  linux: "Linux: run  sudo apt install espeak-ng speech-dispatcher  (covers all 20 languages), then restart." };
+  linux: "Linux: run  sudo apt install espeak-ng speech-dispatcher  (covers all 20 languages), then restart.",
+  android: "Android: Settings → Accessibility (or System → Languages) → Text-to-speech output → Speech Services by Google → Install voice data. Then reopen the app." };
 
 function loadVoices() {
   VS.all = speechSynthesis.getVoices();
@@ -256,7 +290,7 @@ function loadVoices() {
   fillVoices(store.get("voice", null));
   const ok = LANGS.filter(([c]) => voicesFor(c).length).length;
   $("vhint").textContent = VS.all.length
-    ? `${ok} of the 20 major languages have a voice on this computer. If a language has none, the app says so in English and skips that text. To add one: ${HOWTO[OS]}`
+    ? `${ok} of the 20 major languages have a voice on ${DEV}. If a language has none, the app says so in English and skips that text. To add one: ${HOWTO[OS]}`
     : `No voices found. ${HOWTO[OS]}`;
 }
 function fillVoices(pick) {
@@ -293,7 +327,7 @@ function detectLang(t, fallback) {
   return lb || (["es","fr","de","pt"].includes(fallback) ? fallback : "en");
 }
 async function sayCant(code) {
-  const msg = `Sorry, I can't read ${nameOf(code)}. There is no ${nameOf(code)} voice on this computer.`;
+  const msg = `Sorry, I can't read ${nameOf(code)}. There is no ${nameOf(code)} voice on ${DEV}.`;
   $("now").textContent = msg + " " + HOWTO[OS];
   const en = pickVoice("en"); if (en) await speak(msg, () => {}, en);
 }

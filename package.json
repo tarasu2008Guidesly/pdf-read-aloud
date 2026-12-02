@@ -1,7 +1,7 @@
 {
   "name": "pdf-read-aloud",
   "productName": "PDF Read Aloud",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "PDF viewer that reads aloud with your choice of voice, from any page, line, word or selection.",
   "author": {
     "name": "Thennarasu Dinamani",
